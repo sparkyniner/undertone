@@ -1,28 +1,21 @@
-![Can you send a text with just sound? Undertone sends “Meet at Gate 4” as encrypted sound. A nearby phone relays it without reading it. Mira’s phone opens the message.](docs/undertone.gif)
+[![Can you send a text with just sound? Undertone sends “Meet at Gate 4” as encrypted sound. A nearby phone relays it without reading it. Mira’s phone opens the message.](docs/undertone.gif)](https://sparkyniner.github.io/undertone/)
 
 # Undertone
 
-**Send a text through the air with a speaker and a microphone.** Open Undertone on two phones or laptops, let the pages load, then switch off Wi-Fi, mobile data and Bluetooth. You can still send a message across the room.
+**[Open Undertone ↗](https://sparkyniner.github.io/undertone/)** · [How it works](#try-the-relay-in-the-animation) · [Run locally](docs/TESTING.md#run-a-local-copy)
 
-Undertone runs in the browser. It needs no account, app install or extra hardware. A third device running Undertone can carry an encrypted message between people who are too far apart to hear each other.
+Send a text through the air using just a speaker and a microphone. Once the page loads, two nearby phones or laptops can exchange messages without Wi-Fi, mobile data or Bluetooth. No account, app install or extra hardware required.
 
 ## Try it with two devices
 
-Start with a laptop and a phone on the same trusted Wi-Fi network. The laptop needs Node.js and OpenSSL. On macOS or Linux, run these commands in a terminal.
+<a href="https://sparkyniner.github.io/undertone/"><img align="right" width="128" height="128" src="docs/open-undertone.png" alt="Scan to open Undertone on a second device"></a>
 
-```sh
-git clone https://github.com/sparkyniner/undertone.git
-cd undertone
-./make-cert.sh
-node server.js 8090 8453
-```
+1. [Open Undertone](https://sparkyniner.github.io/undertone/) on both devices, or scan the QR code with your phone. Each device can use its own connection.
+2. Put them close together. Tap **Turn on** on each screen and allow microphone access. Use the built-in speakers and keep both pages open.
+3. On both screens, choose **Messages → Add contact**. Compare the six digits in person. Tap **Yes, same code** on both only if the digits match.
+4. Try switching off networking. Send **Meet at Gate 4** and check the other screen for the message. Send a reply.
 
-1. Open [localhost:8090](http://localhost:8090) on the laptop. On the phone, open the **HTTPS address** printed by the server, on port `8453`.
-2. Put the devices close together. Tap **Turn on** and allow microphone access on both. Use the built-in speakers and keep both pages visible.
-3. Open **Messages → Add contact** on both devices. Compare all six digits in person. Tap **Yes, same code** on both screens only if the digits match.
-4. With both pages still open, switch off networking. Send **Meet at Gate 4** to the new contact. Check the other screen and send a reply.
-
-The server delivers the web app. The messages travel by sound. The setup script creates a self-signed certificate for local testing. Some browsers require a trusted HTTPS certificate for the microphone or offline reloads. If access is blocked, use a certificate your devices trust. Rerun the script if your laptop’s network address changes.
+If the microphone prompt doesn’t appear, open the link directly in Safari or Chrome and check the site's microphone permission.
 
 ## Try the relay in the animation
 
@@ -48,17 +41,8 @@ A nearby device can acknowledge a packet before it reaches the recipient. Check 
 
 Undertone is experimental. Short messages work best. Speakers, microphone filtering, background noise and distance all affect speed and range. Some people can hear the high-frequency signals. A relay has to come within range before a message expires.
 
-Your browser stores your identity, contacts and message history. Clearing site data can erase them. Public posts are visible to others. Diagnostic uploads are off by default. If you enable them, failed signal samples from the modem’s frequency band go to the computer serving the page.
+Your browser stores your identity, contacts and message history. Clearing site data can erase them. Public posts are visible to others. The public demo has no diagnostic upload endpoint.
 
-## Test locally
+## For developers
 
-These checks run in Node.js without a microphone or a second device.
-
-```sh
-node tests/test-core.js "$PWD"
-node tests/test-seal.js "$PWD"
-node tests/test-pair-guards.js "$PWD"
-node tests/test-parcel.js "$PWD"
-```
-
-See [Testing Undertone](TESTING.md) for device trials, simulated links and benchmarks. [Third-party notices](THIRD_PARTY.md) cover the bundled libraries.
+The [app](app/) includes the modem, browser interface and [test suites](app/tests/). The [testing guide](docs/TESTING.md) covers local setup, device trials and simulations. See [third-party notices](docs/THIRD_PARTY.md) for bundled libraries.

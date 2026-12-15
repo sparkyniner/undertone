@@ -239,7 +239,8 @@
   };
 
   // listener
-  let keepAt = 0, keepOff = false;
+  let keepAt = 0, keepOff = !!document.documentElement?.hasAttribute?.('data-static');
+  if (keepOff) $('keepField').hidden = true;
   function keep(band, mode, why) {
     if (keepOff || !band || band === 'AUD' || mode === 'RING' || modeNow() === 'RING' || !$('keep').checked || Date.now() - keepAt < 8000) return;
     const snap = modem.snapshot(band, 20); if (!snap || snap.length < 6000) return;

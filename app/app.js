@@ -1717,7 +1717,8 @@
   // receiver on again. Only the modem's band is in it, shifted down to a few kHz of baseband: no voices. Off if the
   // server does not take them (the page is hosted elsewhere).
   const bandTag = b => b && b !== 'LOW' ? ' (' + Bands.NAME[b].toLowerCase() + ' band)' : '';
-  let keepAt = 0, keepOff = false;
+  const staticSite = !!document.documentElement?.hasAttribute?.('data-static');
+  let keepAt = 0, keepOff = staticSite;
   function keep(band, mode, why) {
     if (keepOff || !band || band === 'AUD' || !$('keep').checked || Date.now() - keepAt < 8000) return;
     const snap = modem.snapshot(band, 20); if (!snap || snap.length < 6000) return;
@@ -1746,7 +1747,7 @@
     const sendBand = bandFor(), wantBand = Bands.pick(modem.jam, settings.aud);
     $('radioSettings').hidden = ringtone();
     $('busyField').hidden = !ultrasound();
-    $('keepField').hidden = ringtone();
+    $('keepField').hidden = staticSite || ringtone();
     $('band').disabled = packetMode();
     $('reachField').style.display = ultrasound() ? '' : 'none';
     $('burstField').style.display = ultrasound() ? '' : 'none';

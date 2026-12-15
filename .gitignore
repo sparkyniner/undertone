@@ -27,3 +27,6 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+
+# GitHub Pages output
+/_site/

@@ -1,17 +1,36 @@
-# Testing Undertone with one laptop and one phone
+# Testing Undertone
 
-## 0. Start
-```
-cd undertone
-./make-cert.sh  # first run or a changed LAN address
+For a two-device demo, [open the live app](https://sparkyniner.github.io/undertone/) and follow the [pairing steps](../README.md#try-it-with-two-devices). The rest of this guide covers local development.
+
+## Run a local copy
+
+Use Node.js and OpenSSL on macOS or Linux. Start the server on a trusted network.
+
+```sh
+git clone https://github.com/sparkyniner/undertone.git
+cd undertone/app
+./make-cert.sh
 node server.js 8090 8453
 ```
-- Laptop: `http://localhost:8090`
-- Phone (same Wi-Fi): `https://<laptop IP>:8453`. Use a certificate the phone trusts for offline reloads.
-- After any update, **reload each page twice** (the offline cache swaps in on the second load).
-- See the [setup instructions](README.md#try-it-with-two-devices) for local HTTPS and connection details.
 
-Offline checks (no hardware), from the project root: `node tests/test-NAME.js "$PWD"` with NAME = `core`, `frag`,
+- On the computer, open [localhost:8090](http://localhost:8090).
+- On the phone, use the HTTPS address printed by the server on port `8453` over the same Wi-Fi.
+- The script creates a self-signed certificate. Rerun it if your computer's LAN address changes. For microphone access and offline reloads, use a certificate the phone trusts.
+- Local diagnostics are opt-in. If enabled, failed signal samples go to the local server’s `recordings/` folder. The hosted demo disables this feature.
+- Localhost and GitHub Pages use separate browser storage. Pair devices again when changing sites.
+
+## Run tests
+
+Run the commands below from `undertone/app`. Older releases kept these files at the project root. When comparing releases, point each test at the folder that contains `app.js`.
+
+```sh
+node tests/test-core.js "$PWD"
+node tests/test-seal.js "$PWD"
+node tests/test-pair-guards.js "$PWD"
+node tests/test-parcel.js "$PWD"
+```
+
+Offline checks (no hardware), from the app directory: `node tests/test-NAME.js "$PWD"` with NAME = `core`, `frag`,
 `grid`, `tabs`, `object`, `air-checks`, `mac`, `gear`, `quiet`. Modem comparison in simulated rooms (slow):
 `node tests/test-air.js "$PWD" 16` (add mode names to limit it, e.g. `CHIRP SILENT FAST`; `FRAME=150` sets the
 frame size; `SCENES=near,desk` limits the rooms). Reach of each speed: `node tests/test-range.js "$PWD"`.
@@ -25,7 +44,7 @@ version (the message format changed so that texts can be withdrawn and can expir
 
 ## v23.12 · First text after pairing
 
-Run the same harness from the current project root on both releases. The example assumes a second trusted checkout in a sibling directory named v23.11.
+Run the same harness from the current app directory on both releases. The example assumes a second trusted checkout in a sibling directory named v23.11.
 
 ```sh
 node tests/test-motion.js "$PWD"
@@ -276,7 +295,7 @@ The paired test fixes noise and path gain for both versions, including intention
    0/10 manually. Test each direction because speakers and microphones differ.
 5. Use **C32 only** for extra margin. Use ggwave only if the new modes cause problems.
 
-Reproduce offline tests from the project root.
+Reproduce offline tests from the app directory.
 
 ```sh
 node tests/test-bursts.js "$PWD"
