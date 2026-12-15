@@ -1,0 +1,29 @@
+# Local keys, audio captures and developer secrets
+cert/
+recordings/
+*.pem
+*.p12
+*.pfx
+*.key
+*.crt
+*.f32
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.mp4
+*.webm
+.env
+.env.*
+# Local development
+node_modules/
+.DS_Store
+.idea/
+.vscode/
+*.log
+*.zip
+*.tgz
+*.tmp
+coverage/
+playwright-report/
+test-results/

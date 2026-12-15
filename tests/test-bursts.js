@@ -1,0 +1,50 @@
+// node tests/test-bursts.js "$PWD"
+// Envelope boundaries, peer-specific adaptation, out-of-order parallel delivery.
+const assert = require('node:assert/strict'), dir = process.argv[2], fs = require('node:fs');
+const { BurstLink } = require(dir + '/mac.js');
+const { wire } = new Function(fs.readFileSync(dir+'/core.js','utf8')+';return RN')();
+const addr = Uint8Array.of(2,3,4,5), token = Uint8Array.of(6,7,8,9);
+const pieces = wire.fragsOf(addr,42,new Uint8Array(119));
+const parts = [wire.author(new Uint8Array(32)),...pieces];
+const packed = wire.burst(addr,token,0,1,parts);
+assert.equal(packed.length,200);
+assert.deepEqual(wire.readBurst(packed).frames,parts);
+for (const k of [0,4,8,11,12,13,18,199]) assert.equal(wire.readBurst(packed.slice(0,k)),null);
+for (const [offset,value] of [[10,1],[11,0],[11,5],[13,0],[13,255],[12,255]]) {
+  const bad = packed.slice(); bad[offset] = value;
+  assert.equal(wire.readBurst(bad),null);
+}
+assert.throws(()=>wire.burst(addr,token,0,1,[...parts,pieces[0]]));
+assert.throws(()=>wire.burst(addr,token,0,1,[wire.beacon(addr,[])]));
+const ack=wire.readBurst(wire.receipt(addr,token,3,true,true));
+assert.ok(ack.speedUp && ack.wide && ack.mask===3);
+assert.equal(wire.readBurst(wire.receipt(addr,token,0,true,false)),null);
+const link = new BurstLink();
+link.offer('a',100,BurstLink.AUTO); link.offer('b',100,BurstLink.BASE);
+assert.equal(link.mode('a',110,'auto'),'C32');
+assert.equal(link.mode('c',110,'auto'),null);
+for (const id of ['a','b']) link.result(id,120,true,true,'C32',true);
+assert.equal(link.mode('a',122,'auto'),'C64');
+assert(!link.get('a',122).wide);
+assert.equal(link.mode('a',122,'32'),'C32');
+assert.equal(link.mode('b',122,'auto'),'C32');
+link.result('a',130,true,true,'C64',true);
+assert(link.get('a',131).wide);
+link.result('a',140,false,false,'C96',false);
+link.result('a',150,true,true,'C32',false);
+assert.equal(link.mode('a',151,'auto'),'C32');
+link.result('a',155,false,false,'C32',false);
+link.offer('a',160,BurstLink.AUTO);
+assert.equal(link.mode('a',161,'auto'),null);
+assert.equal(link.mode('a',61000,'auto'),'C32');
+assert.equal(link.mode('a',91000,'auto'),null);
+const group=link.hear('test',100,{index:1,count:2},true,true);
+assert.equal(group.mask,2);
+link.hear('test',100,{index:0,count:2},true,false);
+assert.equal(group.mask,3); assert(!group.wide);
+let got=0;
+link.pending={id:'a',token:'x',count:2,resolve:()=>got++};
+assert(!link.accept('b','x',ack)); assert(!link.accept('a','y',ack));
+assert(!link.accept('a','x',{...ack,mask:7})); assert.equal(got,0);
+assert(link.accept('a','x',ack)); assert(!link.accept('a','x',ack)); assert.equal(got,1);
+console.log('Burst boundaries, per-peer rates, backoff, duplicate and stale receipts passed');

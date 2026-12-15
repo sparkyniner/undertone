@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" type="image/png" sizes="32x32" href="relay-32.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="relay.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="relay-180.png">
+<title>Undertone — scene layer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; background: #0b0f14; color: #e6edf3; }
+  header { padding: 12px 14px; border-bottom: 1px solid #1f2a36; display:grid; grid-template-columns:auto 1fr auto; gap: 6px 16px; align-items:center; }
+  h1 { display:flex; align-items:center; gap:10px; font-size:14px; margin:0; }
+  h1 svg { width:126px; height:auto; }
+  h1 span { padding-left:10px; border-left:1px solid #334051; }
+  @media (max-width:560px) {
+    header { grid-template-columns:1fr auto; gap:5px 8px; }
+    #status { grid-column:1/-1; grid-row:2; }
+    header a { font-size:13px; }
+    h1 svg { width:112px; }
+  }
+  a { color: #58a6ff; text-decoration: none; }
+  main { padding: 12px 14px 40px; max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
+  section { background: #10161d; border: 1px solid #1f2a36; border-radius: 10px; padding: 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8b98a5; margin: 0 0 8px; }
+  button { font: inherit; background: #1f6feb; color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; }
+  button.sec { background: #21262d; color: #c9d1d9; }
+  button:disabled { opacity: .5; }
+  select { font: inherit; background: #0b0f14; color: #e6edf3; border: 1px solid #30363d; border-radius: 8px; padding: 9px 10px; max-width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .dim { color: #8b98a5; font-size: 13px; }
+  .ok { color: #3fb950; }
+  #video { display: none; }
+  #canvas { width: 100%; border-radius: 8px; background: #000; display: block; }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 300px; margin-top: 8px; }
+  .cell { aspect-ratio: 1; border: 1px solid #30363d; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .cell.on { background: #238636; border-color: #238636; }
+  .cell.add { background: #9e5a1c; border-color: #f0883e; }
+  .cell.del { background: #8e1519; border-color: #f85149; }
+</style>
+</head>
+<body>
+<header>
+  <h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 146" width="820" height="146" role="img" aria-label="Undertone">
+  <title>Undertone</title>
+  <g fill="#88ADFF"><g transform="translate(0 0) scale(1.46)"><path d="M2 50C20 50 15 9 35 9C56 9 54 62 65 62C73 62 76 37 98 50C80 50 85 91 65 91C44 91 46 38 35 38C27 38 24 63 2 50Z"/>
+  <circle cx="16" cy="77" r="13"/>
+  <circle cx="84" cy="23" r="13"/></g></g><g fill="#EEF4FA"><g transform="translate(165 16.5) scale(1)"><g fill-rule="evenodd"><g transform="translate(0)"><g transform="rotate(180 34.125 63.5)"><path d="M0 100V27H18.5V37C23 29.7 30.8 25.25 41 25.25C58.8 25.25 68.25 36.55 68.25 55.7V100H48.75V58.55C48.75 47.4 44.55 42.05 35.5 42.05C25.6 42.05 19.5 49.1 19.5 60.6V100Z"/></g></g><g transform="translate(79.75)"><path d="M0 100V27H18.5V37C23 29.7 30.8 25.25 41 25.25C58.8 25.25 68.25 36.55 68.25 55.7V100H48.75V58.55C48.75 47.4 44.55 42.05 35.5 42.05C25.6 42.05 19.5 49.1 19.5 60.6V100Z"/></g><g transform="translate(156.1)"><path d="M56 0H75.5V100H57V90.15C52.45 96.95 44.2 101.75 33.85 101.75C14.35 101.75 0 86.45 0 63.5S14.35 25.25 33.85 25.25C43.85 25.25 51.5 29.3 56 35.35ZM19.6 63.5C19.6 76.7 27 85.05 38.25 85.05C49 85.05 56.8 76.65 56.8 63.5S49 41.95 38.25 41.95C27 41.95 19.6 50.3 19.6 63.5Z"/></g><g transform="translate(239.4)"><path d="M72.25 62.75Q72.25 66.1 71.85 69H19.2C20.45 80.7 26.9 86.75 37.6 86.75C45.1 86.75 50.5 83.8 53.15 78.2L70.35 82.1C65.5 94.5 53.4 101.75 37.3 101.75C14.8 101.75 0 86.6 0 63.5C0 41.3 15.1 25.25 36.65 25.25C58.5 25.25 72.25 40.65 72.25 62.75ZM19.45 55.8H52.95C52.2 46.15 45.8 40.1 36.6 40.1C27.3 40.1 21.2 45.45 19.45 55.8Z"/></g><g transform="translate(320.25)"><path d="M0 100V27H18.55V40.25C22.55 30.85 30 25.7 40.55 25.7Q42.65 25.7 44.5 26V45.15Q41.3 44.6 38.4 44.6C26.2 44.6 19.5 51.7 19.5 66.35V100Z"/></g><g transform="translate(370.55)"><path d="M11 11.25L30.5 6.5V27H47V42.5H30.5V74C30.5 81.65 33.6 84.1 40.3 84.1Q43.7 84.1 47 83.3V99.35Q42.6 100.95 35.5 100.95C18.65 100.95 11 93.7 11 77.65V42.5H0V27H11Z"/></g><g transform="translate(422.05)"><path d="M38 25.25C60.3 25.25 76 41.05 76 63.45C76 85.85 60.3 101.75 38 101.75C15.7 101.75 0 85.85 0 63.45C0 41.05 15.7 25.25 38 25.25ZM38 41.6C26.7 41.6 19.55 49.9 19.55 63.45S26.7 85.4 38 85.4S56.45 77 56.45 63.45S49.3 41.6 38 41.6Z"/></g><g transform="translate(506.25)"><path d="M0 100V27H18.5V37C23 29.7 30.8 25.25 41 25.25C58.8 25.25 68.25 36.55 68.25 55.7V100H48.75V58.55C48.75 47.4 44.55 42.05 35.5 42.05C25.6 42.05 19.5 49.1 19.5 60.6V100Z"/></g><g transform="translate(582.7)"><path d="M72.25 62.75Q72.25 66.1 71.85 69H19.2C20.45 80.7 26.9 86.75 37.6 86.75C45.1 86.75 50.5 83.8 53.15 78.2L70.35 82.1C65.5 94.5 53.4 101.75 37.3 101.75C14.8 101.75 0 86.6 0 63.5C0 41.3 15.1 25.25 36.65 25.25C58.5 25.25 72.25 40.65 72.25 62.75ZM19.45 55.8H52.95C52.2 46.15 45.8 40.1 36.6 40.1C27.3 40.1 21.2 45.45 19.45 55.8Z"/></g></g></g></g>
+</svg><span>Scene</span></h1>
+  <span class="dim" id="status"></span>
+  <a href="./">Sound layer →</a>
+</header>
+<main>
+  <section>
+    <div class="row">
+      <button id="cam">Start camera</button>
+      <select id="which"></select>
+      <button id="mark" class="sec" disabled>Leave a mark</button>
+      <button id="cancel" class="sec">Cancel</button>
+    </div>
+    <div class="dim" style="margin-top:8px">Point at any plain rectangle: a sheet of paper, napkin, tile, tray, book cover, cardboard. It becomes a 4×6 grid; a cell with anything on it is a 1. What the objects are does not matter. Keep the whole rectangle in view, on a surface lighter or darker than it.</div>
+  </section>
+  <section>
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div id="capacity" class="dim" style="margin-top:8px">Press Start camera.</div>
+    <div id="cells"></div>
+  </section>
+  <section>
+    <h2>What this rectangle stores</h2>
+    <div id="decoded" class="dim">—</div>
+  </section>
+  <section>
+    <h2>Write guidance</h2>
+    <div id="guide" class="dim">Press "Leave a mark" to store a pointer here. The grid shows where to put things; it turns green when done.</div>
+  </section>
+</main>
+<script src="lib/nacl-fast.min.js"></script>
+<script src="core.js"></script>
+<script src="arrange.js"></script>
+<script src="grid.js"></script>
+<script src="scene.js"></script>
+</body>
+</html>

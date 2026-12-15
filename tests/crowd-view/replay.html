@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7fa">
+<title>Undertone · Crowd simulator</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11.4v5M12 7.4v.25"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="m7.5 10.5 4.5 4.6 4.5-4.6M12 15V3M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6.5 4.8q0-2.2 2-1.1l12 7q2 1.3 0 2.6l-12 7q-2 1.1-2-1.1Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-rewind" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.25 8.25 0 1 1 1.6 7.3"/></symbol>
+  <symbol id="i-crowd" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c0-7.1 13-7.1 13 0M15 5a3.4 3.4 0 0 1 0 6.5M17 14.5c2.5.6 4.5 2.2 4.5 4.5"/></symbol>
+</svg>
+<header><div class="wrap top">
+<div class="brand"><svg viewBox="0 0 36 32" width="34" height="32" fill="none" stroke="#2854e8" stroke-width="4.4" stroke-linecap="round" aria-hidden="true"><path d="M3 14v5m7-11v16M17 3v26M24 8v16m7-11v5"/></svg>undertone</div>
+<nav><a href="#model" id="explain"><svg class="ico"><use href="#i-info"/></svg>How it works</a>
+<button class="outline" id="download" title="Download the selected run as a CSV" aria-label="Download the selected run as a CSV"><svg class="ico"><use href="#i-download"/></svg><span>Export CSV</span></button></nav></div></header>
+<main class="wrap">
+<section class="intro">
+  <div><h1>Crowd simulator</h1><p id="lead">See how a signed public post travels through the same crowd twice.</p></div>
+  <div class="choice"><label for="scenario">Scenario</label><div class="box"><svg class="ico people"><use href="#i-crowd"/></svg><select id="scenario" aria-describedby="description"></select><svg class="ico arrow"><use href="#i-arrow"/></svg></div></div>
+</section>
+<section class="stage" aria-label="Synchronized comparison">
+  <div class="maps">
+    <section class="panel before"><div class="panelhead"><div class="pname"><h2>Standard</h2><span class="version">v23.7</span></div><div class="pvalue"><b>0</b><span>reached</span></div></div>
+      <div class="plot"><canvas aria-label="Standard protocol crowd map"></canvas></div>
+      <div class="stats"><div>Signals sent<strong></strong></div><div>Collision loss<strong></strong></div><div>Median delay<strong></strong></div></div>
+    </section>
+    <section class="panel after"><div class="panelhead"><div class="pname"><h2>Adaptive</h2><span class="version" id="alabel"></span></div><div class="pvalue"><b>0</b><span>reached</span></div></div>
+      <div class="plot"><canvas aria-label="Adaptive protocol crowd map"></canvas></div>
+      <div class="stats"><div>Signals sent<strong></strong></div><div>Collision loss<strong></strong></div><div>Median delay<strong></strong></div></div>
+    </section>
+  </div>
+  <div class="legend"><span><i class="source"></i>Author</span><span><i class="other"></i>Waiting</span><span><i class="reached"></i>Reached</span><span><i class="sending"></i>Sending</span><span id="area"></span></div>
+  <section class="player" aria-label="Replay controls">
+    <button id="play" title="Play or pause (space)" aria-label="Play"><svg class="ico"><use href="#i-play"/></svg></button>
+    <button id="reset" title="Rewind to start" aria-label="Rewind to start"><svg class="ico"><use href="#i-rewind"/></svg></button>
+    <div class="timer"><output id="time" for="scrub" aria-live="off">0:00</output><span id="end"></span></div>
+    <div class="timeline"><canvas id="activity" aria-hidden="true"></canvas><input type="range" id="scrub" min="0" max="180" step=".05" aria-label="Simulation time" title="Drag to explore both runs">
+    <span id="tipTime" hidden></span></div>
+    <div class="box speed"><select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option><option value="16">16×</option></select><svg class="ico arrow"><use href="#i-arrow"/></svg></div>
+  </section>
+</section>
+<div class="meta"><p id="description"></p><div id="layouts" role="group" aria-label="Paired simulations"><span>Layout</span><span id="seed"></span></div></div>
+<section class="results">
+  <div class="col">
+    <div class="sectionhead"><h2 class="sr">Run history</h2><div class="metric" role="group" aria-label="Chart metric"><button data-metric="reach" aria-pressed="true">Reach</button><button data-metric="loss" aria-pressed="false">Collision loss</button><button data-metric="sent" aria-pressed="false">Signals sent</button></div><div class="key"><span>Standard</span><span>Adaptive</span></div></div>
+    <div class="history"><canvas id="trend" role="img" aria-label="Cumulative phones reached from the start to the end of the run"></canvas></div>
+  </div>
+  <div class="outcome"><h2 id="runLength">End of run</h2><p id="takeaway"></p>
+    <div class="endrow before"><span>Standard</span><b></b><em></em></div>
+    <div class="endrow after"><span>Adaptive</span><b></b><em></em></div>
+    <small id="compare"></small><small id="across"></small>
+  </div>
+</section>
+<details id="model">
+  <summary><svg class="ico"><use href="#i-info"/></svg>How to read this simulation<svg class="ico"><use href="#i-arrow"/></svg></summary>
+  <div class="method"><div>
+  <h3>What the maps show</h3>
+  <p id="scenarioSummary"></p>
+  <p>Each dot represents one device. The diamond is the author. Rings mark an active transmission, including discovery and requests. Their size is illustrative. Hover or tap a phone to compare its progress on both maps.</p>
+  <h3>What counts as a delivery</h3>
+  <p>The tracked post is a signed public message with 22 bytes of text. The replay contains no private chats. A phone counts once when it verifies the selected post. The author is excluded. Median delay measures time from posting among devices reached so far. A dash means no observations yet.</p>
+  <h3>What counts as a collision</h3>
+  <p>Collision loss is the share of eligible in-range reception attempts lost to overlapping sound. A single transmission can succeed at one phone and fail at another. Signals count when they start. Collision totals update when each signal ends. The strip above the timeline shows sending activity across both runs.</p>
+  </div><div><h3>What changes in v23.8</h3>
+  <p>When several phones are sharing the channel, they send fewer discovery announcements and wait different amounts of time before speaking. One burst carries the entire short, signed public post. Several phones can verify it at once. A phone waiting to relay it can cancel if it hears another complete copy.</p>
+  <p>This shortcut fits up to 28 bytes of text in Ultrasound with bursts enabled at Adaptive or single-copy range. Private messages use the existing encrypted transfer.</p>
+  <h3>Model and limits</h3><div id="methodText"></div>
+  <p>Each layout shows a single paired simulation. It does not measure a live crowd or predict physical range. Real results depend on hardware, obstacles, noise and movement. This replay runs offline without using your speaker or microphone.</p>
+  </div></div>
+</details>
+<footer><span>Undertone · Offline messaging through sound</span><span>Simulated results</span></footer>
+</main>
+<div id="phoneTip" role="tooltip" hidden></div>
+<script type="application/json" id="simulation">/*SIMULATION*/</script>
+<script>/*CODE*/</script>
+</body>
+</html>
