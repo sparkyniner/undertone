@@ -85,7 +85,7 @@
     }
     const box = $('mbub'), atEnd = box.innerHTML === '' || window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
     if (box.dataset.sig !== String(t.length) + nm) {
-      box.innerHTML = h || '<div class="empty">' + icon('lock') + '<div>No messages yet</div><div class="small faint">Messages are sealed on this phone and carried by any phones on the way, for as long as you choose below.</div></div>';
+      box.innerHTML = h || '<div class="empty">' + icon('lock') + '<div>No messages yet</div><div class="small faint">Messages stay encrypted as other phones pass them along. Delivery can take a minute or more. Keep both screens awake.</div></div>';
       box.dataset.sig = String(t.length) + nm; if (atEnd) window.scrollTo(0, document.body.scrollHeight);
     }
     if (priv.s.unread[tid] && document.visibilityState === 'visible') { priv.markRead(tid); ROOM.renderTabs && ROOM.renderTabs(); }
@@ -180,7 +180,7 @@
       h += '<div class="pairSearch"><div class="radar" aria-hidden="true"><span></span><span></span><span></span><b></b></div>' +
         '<strong id="pairState" role="status"></strong><span id="pairHint" class="small dim"></span></div>' +
         '<ol class="steps"><li><span>Open <b>Messages → Add contact</b> on the other device.</span></li>' +
-        '<li><span>Keep both screens open and the speakers and microphones close together.</span></li>' +
+        '<li><span>Pairing can take a minute or more. Keep both screens awake and the devices close together.</span></li>' +
         '<li><span>Compare the six digits on both screens.</span></li></ol>';
     }
     for (const f of found) {

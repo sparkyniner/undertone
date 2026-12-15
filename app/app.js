@@ -1656,7 +1656,7 @@
       '<div class="empty">' + illustration('posts') + '<strong>' +
       (view.author ? 'No posts from this person' : view.known ? 'No posts from people you know yet' : 'No posts yet') + '</strong>' +
       (view.author ? '' : view.known ? '<div class="small">Posts from people you trust or who have been vouched for will appear here.</div>' :
-        '<div class="small"><span class="whenOff">Turn on Undertone to pick up nearby posts, or write the first one now.</span><span class="whenOn">Keep Undertone open to pick up nearby posts, or write the first one.</span></div>') + '</div>';
+        '<div class="small"><span class="whenOff">Turn on Undertone to pick up nearby posts, or write the first one now.</span><span class="whenOn">Nearby posts can take a minute or more to arrive. Keep Undertone open while you wait.</span></div>') + '</div>';
   }
   function renderCompose() {
     const n = enc.encode($('compose').value.trim()).length + (replyTo ? 6 : 0);

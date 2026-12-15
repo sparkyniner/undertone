@@ -8,6 +8,8 @@ Send a text through the air using just a speaker and a microphone. Once the page
 
 ## Try it with two devices
 
+> **Give it a little time.** Pairing and message delivery can each take a minute or more, especially in a noisy room. Keep the devices close and both screens awake. Undertone retries automatically, so there’s no need to keep tapping Send.
+
 <a href="https://sparkyniner.github.io/undertone/"><img align="right" width="128" height="128" src="docs/open-undertone.png" alt="Scan to open Undertone on a second device"></a>
 
 1. [Open Undertone](https://sparkyniner.github.io/undertone/) on both devices, or scan the QR code with your phone. Each device can use its own connection.
