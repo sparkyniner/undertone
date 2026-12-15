@@ -1,11 +1,11 @@
 // Scope the offline cache to this app, even when other projects share the host.
 importScripts('./site-files.js');
 const PREFIX = 'undertone:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'v23.12-pages';
+const CACHE = PREFIX + 'v23.12-progress';
 const FILES = ['./', ...SITE_FILES];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES.map(file => new Request(file, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys()

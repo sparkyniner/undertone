@@ -259,6 +259,29 @@
   .found { background:var(--s2); border:1px solid var(--line); border-radius:14px; padding:14px; display:grid; gap:10px }
   .pick { display:flex; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--line) }
 
+  /* Pairing milestones and local audio playback */
+  .pairProgress,.transfer { --rail:#e1e9fb; --fill:var(--blue); display:grid; gap:7px; color:var(--dim); white-space:normal }
+  .meterLabel { display:flex; justify-content:space-between; gap:8px; font-size:13px; line-height:1.35; font-weight:560 }
+  .meterLabel span:last-child { flex:none; font-variant-numeric:tabular-nums }
+  .meterRail { height:6px; border-radius:8px; position:relative; overflow:hidden; background:var(--rail) }
+  .meterRail i { display:block; height:100%; background:var(--fill); border-radius:inherit; transition:width .15s linear }
+  .pairProgress .meterRail { height:7px }
+  .pairProgress .meterRail::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 3px),white calc(25% - 3px) 25%) }
+  .pairProgress:not(.finished) .meterRail i { background:linear-gradient(100deg,var(--fill) 35%,#7dafff 50%,var(--fill) 65%) 100% 0/250% 100%; animation:pairPulse 1.9s linear infinite }
+  .pairProgress.finished,.post .transfer.finished { --fill:var(--green); color:var(--green) }
+  .transfer { max-width:330px; margin-top:9px; gap:5px }
+  .transfer .meterLabel { font-size:12px }
+  .transfer .meterRail { height:5px }
+  .bub.out:has(.transfer:not([hidden])) { min-width:min(82%,255px) }
+  .bub.out .transfer { --rail:#ffffff47; --fill:white; color:white }
+  .bub.out .transfer.finished { --fill:#a0f4d4 }
+  .transfer.waiting .meterRail i { width:34%; animation:sendingWait 1.45s ease-in-out infinite alternate }
+  @keyframes sendingWait { from { transform:translateX(0) } to { transform:translateX(194%) } }
+  @keyframes pairPulse { to { background-position:0 0 } }
+  @media (prefers-reduced-motion:reduce) {
+    .meterRail i,.transfer.waiting .meterRail i,.pairProgress:not(.finished) .meterRail i,.radar span { animation:none; transition:none }
+  }
+
   /* Nearby */
   .orbcard { display:flex; align-items:center; gap:36px; min-height:200px; padding:27px 50px; position:relative; overflow:hidden;
     background:linear-gradient(105deg,#dfebff,#f0f6ff 55%,#fff); border-color:#d8e5fb }
@@ -755,6 +778,7 @@
 <script src="combine.js"></script>
 <script src="modem.js"></script>
 <script src="app.js"></script>
+<script src="progress.js"></script>
 <script src="msg-ui.js"></script>
 </body>
 </html>

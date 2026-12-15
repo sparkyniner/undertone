@@ -27,6 +27,7 @@ Run the commands below from `undertone/app`. Older releases kept these files at 
 node tests/test-core.js "$PWD"
 node tests/test-seal.js "$PWD"
 node tests/test-pair-guards.js "$PWD"
+node tests/test-progress.js
 node tests/test-parcel.js "$PWD"
 ```
 

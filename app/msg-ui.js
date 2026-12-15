@@ -81,11 +81,13 @@
     for (const m of t) {
       const d = new Date(m.ts * 1000).toDateString(); if (d !== day) { day = d; h += '<div class="day">' + new Date(m.ts * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + '</div>'; }
       h += '<div class="bub ' + m.dir + '">' + (isG && m.dir === 'in' ? '<div class="from">' + esc(nameOfCid(m.author)) + (m.ok ? '' : ' · <span class="bad">signature does not match a member</span>') + '</div>' : '') + esc(m.text) +
-        '<div class="meta">' + when(m.ts) + (m.song ? (m.dir === 'out' ? ' · encoded in a song' : ' · received in a song') : m.dir === 'out' ? ' · encrypted' : '') + '</div></div>';
+        '<div class="meta">' + when(m.ts) + (m.song ? (m.dir === 'out' ? ' · encoded in a song' : ' · received in a song') : m.dir === 'out' ? ' · encrypted' : '') + '</div>' +
+        (m.dir === 'out' && !m.song ? '<div class="transfer" id="tx-' + esc(m.id) + '#' + RN.SEAL + '" hidden></div>' : '') + '</div>';
     }
     const box = $('mbub'), atEnd = box.innerHTML === '' || window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
     if (box.dataset.sig !== String(t.length) + nm) {
       box.innerHTML = h || '<div class="empty">' + icon('lock') + '<div>No messages yet</div><div class="small faint">Messages stay encrypted as other phones pass them along. Delivery can take a minute or more. Keep both screens awake.</div></div>';
+      ROOM.progress.refresh();
       box.dataset.sig = String(t.length) + nm; if (atEnd) window.scrollTo(0, document.body.scrollHeight);
     }
     if (priv.s.unread[tid] && document.visibilityState === 'visible') { priv.markRead(tid); ROOM.renderTabs && ROOM.renderTabs(); }
@@ -172,6 +174,7 @@
     let h = '<div class="grab"></div><div class="between"><h2>' +
       (saved ? 'Contact added' : found.length ? 'Compare codes' : 'Add a contact') +
       '</h2><span class="badge lock">' + esc(pair.mode) + '</span></div>';
+    if (pair.on) h += '<div id="pairProgress" class="pairProgress"></div>';
     if (pair.error) h += '<div role="alert" class="alert red">' + icon('warn','sm') + '<div>' + esc(pair.error) + '</div></div>';
     if (!pair.on) {
       if (priv.ready) h += '<button class="wide" data-m="pairRetry">Try again</button>';
@@ -200,6 +203,7 @@
       sheet.setAttribute('aria-label',sheet.querySelector('h2').textContent);
       if (focus && $(focus)) $(focus).focus();
     }
+    if (pair.on) ROOM.progress.pair($('pairProgress'), pair.step, pair.elapsed);
     if ($('pairState')) {
       const hint = !ROOM.started() ? 'Allow microphone access when prompted.' : pair.elapsed >= 15 ?
         'Retrying automatically. Check media volume and use ' + pair.mode + ' on both devices.' :

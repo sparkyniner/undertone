@@ -23,5 +23,5 @@ for (const name of [...files, 'site-files.js']) {
 write('preview.png', fs.readFileSync(path.join(__dirname, '../docs/preview.png')));
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 const revision = hash.update(sw).digest('hex').slice(0, 16);
-fs.writeFileSync(path.join(out, 'sw.js'), sw.replace('v23.12-pages', revision));
+fs.writeFileSync(path.join(out, 'sw.js'), sw.replace(/const CACHE = PREFIX \+ '[^']+';/, "const CACHE = PREFIX + '" + revision + "';"));
 console.log('Built Undertone for GitHub Pages', revision);

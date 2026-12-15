@@ -806,7 +806,12 @@ class Modem {
   }
 
   // A four-copy range measurement takes about 18 s. Honour Stop immediately.
-  cancelSend() { if (this.playing) this.playing.stop(); }
+  cancelSend() {
+    if (this.playing) {
+      if (this.playback) this.playback.cancelled = true;
+      this.playing.stop();
+    }
+  }
   // Two independent C64 frames, same audio clock and one output buffer.
   // The longer (or only) packet always occupies Strong. Share the original
   // peak limit equally, so enabling a second band cannot raise that limit.
@@ -830,9 +835,11 @@ class Modem {
       const node = this.ctx.createBufferSource();
       node.buffer = buf; node.connect(this.ctx.destination);
       this.playing = node;
+      // Use the audio clock so paused playback cannot advance a progress bar.
+      this.playback = { context: this.ctx, start: this.ctx.currentTime, duration: buf.duration, cancelled: false };
       await new Promise(res => { node.onended = res; node.start(); });
     } finally {
-      this.playing = null;
+      this.playing = this.playback = null;
       this.muteUntil = performance.now() + 250;   // let the room echo die before decoding again
       this.ringUntil = performance.now() + 1200;
       this.txBusy = false;

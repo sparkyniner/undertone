@@ -21,6 +21,7 @@ const SITE_FILES = [
   'music-worker.js',
   'music.html',
   'music.js',
+  'progress.js',
   'range.html',
   'range.js',
   'relay-180.png',

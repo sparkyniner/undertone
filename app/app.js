@@ -312,6 +312,15 @@
       }, 2250);
     });
   }
+  // Only payload frames drive the sender UI. Beacons, keys and relay traffic
+  // must never advance an unrelated message.
+  function transmit(parts, receipt, seconds, ...args) {
+    const sending = modem.send(...args);
+    ROOM.progress?.observe(parts, receipt, modem.playback, seconds, sending);
+    return sending;
+  }
+  ROOM.queued = key => txq.some(x => x.parcel?.key === key || x.key.startsWith('FRAG:'+key+'/') ||
+    x.key === 'SHARE:'+key.replace('#','@'));
   async function sendWindow(group) {
     const now = Date.now(), id = group.peer;
     let mode = burstMode(id, now);
@@ -354,7 +363,8 @@
         burstStatus = 'Sending ' + label;
         log('tx', 'TX ' + label + ' · ' + (bytes.length + (second?.length || 0)) + ' B · ' + seconds.toFixed(2) + ' s');
         lastMode = ringtone() ? 'RING' : mode; lastBand = packetBand(); say(burstStatus);
-        await modem.send(bytes, lastMode, lastBand, false, 1, second);
+        const parts = second ? group.packets[i-1].concat(group.packets[i]) : group.packets[i];
+        await transmit(parts, true, seconds, bytes, lastMode, lastBand, false, 1, second);
         stats.tx++; mac.done(Date.now(), group.key);
         if (i === count-1) {
           burstStatus = 'Waiting for a ' + mode + ' receipt';
@@ -374,7 +384,7 @@
             lastMode = 'C32'; lastBand = packetBand();
             const repeat = mode==='S96'
               ? wire.compactBurst(unhex(id),token,i,count,group.packets[i].map(x=>x.bytes)) : bytes;
-            await modem.send(repeat,'C32',lastBand);
+            await transmit(group.packets[i], true, modem.airtime(repeat.length,'C32'), repeat,'C32',lastBand);
             stats.tx++; mac.done(Date.now(),group.key);
             reply = await waitReceipt(id,hex(token),count);
           }
@@ -386,6 +396,7 @@
     link.result(id, Date.now(), complete && (!repeatedLast || mode==='C32'),
       !repeatedLast && reply?.speedUp, mode, !repeatedLast && reply?.wide,
       !repeatedLast && reply?.clear);
+    ROOM.progress?.receipt(group.packets.slice(0,count), mask);
     group.packets = group.packets.filter((_,i) => i >= count || !(mask & (1<<i)));
     if (!complete) {
       log('info', mode + ' · missing receipt or packet');
@@ -602,6 +613,7 @@
       if (item.parcel) return await sendParcel(item);
       if (item.group) return await sendQueued(item.group);
       const mode = modeFor(item), band = bandFor(item);
+      const parts = [item];
       let bytes = item.bytes, label = item.key;
       if (item.key.startsWith('FRAG:'+myHex+'#')) localCandidate = null;
       const thin = item.key === 'BEACON' && mac.dense(now) && !reachSetting();
@@ -615,7 +627,7 @@
       // the many-tone speeds carry up to 200 bytes per transmission: several waiting data frames go out as one
       if (!item.key.startsWith('SHARE:') && modem.isWave(mode) && Mac.kind(item.key) === 'data') {
         const pack = [item.bytes]; let size = 2 + item.bytes.length;
-        for (let j = 0; j < txq.length;) { const x = txq[j]; if (!x.group && !x.parcel && !x.key.startsWith('SHARE:') && Mac.kind(x.key) === 'data' && size + 1 + x.bytes.length <= 200) { pack.push(x.bytes); size += 1 + x.bytes.length; txq.splice(j, 1); } else j++; }
+        for (let j = 0; j < txq.length;) { const x = txq[j]; if (!x.group && !x.parcel && !x.key.startsWith('SHARE:') && Mac.kind(x.key) === 'data' && size + 1 + x.bytes.length <= 200) { parts.push(x); pack.push(x.bytes); size += 1 + x.bytes.length; txq.splice(j, 1); } else j++; }
         if (pack.length > 1) { bytes = wire.pack(pack); label += ' +' + (pack.length - 1) + ' more'; }
       }
       renderStatus();
@@ -628,7 +640,7 @@
       log('tx', 'TX ' + label + ' (' + bytes.length + ' B, ' + mode.toLowerCase() + (fast ? ' fast burst' : copies > 1 ? ' ×' + copies : '') + (band !== 'LOW' ? ', ' + Bands.NAME[band].toLowerCase() + ' band' : '') + ', ~' + seconds.toFixed(1) + 's)');
       lastMode = mode; lastBand = band;
       if (Mac.kind(item.key) === 'data') say('Sending to the phone nearby…');
-      await modem.send(bytes, mode, band, fast, copies);
+      await transmit(parts, false, seconds, bytes, mode, band, fast, copies);
       if (item.onShared) item.onShared();
       longTx = null;
       if (mode === 'ULTRASOUND' || mode === 'RING') {
@@ -1086,7 +1098,7 @@
       log('tx','TX sealed packet · ultrasound'+(fast?' fast':'')+' · '+seconds.toFixed(1)+' s');
       say('Sending to the phone nearby…');
       try {
-        await modem.send(bytes,'ULTRASOUND','LOW',fast,1);
+        await transmit([item], true, seconds, bytes,'ULTRASOUND','LOW',fast,1);
         if (!modem.started) return;
         stats.tx++; mac.done(Date.now(),item.key);
         const ok = await new Promise(resolve=>{
@@ -1095,6 +1107,7 @@
             if (waitingParcel===w) { waitingParcel=null; resolve(false); }
           },3600);
         });
+        ROOM.progress?.receipt([[item]], ok ? 1 : 0);
         if (ok) {
           log('ok','Nearby device confirmed the sealed packet');
           say('A nearby device received the sealed packet.');
@@ -1171,7 +1184,11 @@
     }
     return seconds.toFixed(1);
   };
-  ROOM.sendPrivate = (tid, text, expH) => { const b = priv.write(tid, text, expH, !!$('compress').checked); putBlob(b); privChanged(); return b; };
+  ROOM.sendPrivate = (tid, text, expH) => {
+    const b = priv.write(tid, text, expH, !!$('compress').checked);
+    ROOM.progress?.track(hex(Seal.blobId(b))+'#'+SEAL, b.length);
+    putBlob(b); privChanged(); return b;
+  };
   ROOM.createGroup = (name, cids) => { const g = priv.createGroup(name, cids); g.invites.forEach(putBlob); privChanged(); return g.gid; };
   ROOM.unlock = async pass => { const ok = await priv.unlock(pass); if (ok) { rotateKeys(); scanBlobs(); } privChanged(); return ok; };
   function rotateKeys() { const notes = priv.rotate(); if (notes.length) { notes.forEach(putBlob); log('info', 'new receive key; telling ' + notes.length + ' contact' + (notes.length > 1 ? 's' : '')); } }
@@ -1466,6 +1483,11 @@
     get on() { return pair.on; }, get noticeAt() { return pair.noticeAt; },
     get error() { return pair.error; }, get state() { return pair.state; },
     get elapsed() { return pair.on ? (Date.now()-pair.at)/1000 : 0; },
+    get step() {
+      if (!pair.on) return 0;
+      if ([...pair.peers.values()].some(p => p.added)) return 4;
+      return pair.complete ? 3 : pair.peers.size ? 2 : 1;
+    },
     get mode() { return ringtone() ? 'Ringtone' : ultrasound() ? 'Ultrasound' : 'Chirp'; },
     async start() {
       if (!priv.ready || pair.on) return;
@@ -1540,6 +1562,7 @@
   // beacon announces it and whoever lacks it asks.
   function publish(type, body, ttl = 0) {
     const e = store.append(id, type, body, ttl);
+    if (type === T.POST || type === T.REPLY) ROOM.progress?.track(myHex+'#'+e.seq, RN.entryBytes(e).length);
     const shared = sharePost(myShort,e,true);
     localCandidate = !shared && modem.started && mayShare() && e.type === T.POST && e.body?.length <= 28
       ? {entry:e, push:new Set()} : null;
@@ -1626,6 +1649,7 @@
     return '<div class="post" id="p-' + key.replace('#', '-') + '">' + (depth ? '' : '<a role="button" tabindex="0" data-author="' + a + '">' + avatar(a, nm) + '</a>') + '<div class="main">' +
       '<div class="who">' + (depth ? avatar(a, nm, 'sm') : '') + '<a role="button" tabindex="0" class="n" data-author="' + a + '">' + esc(nm) + '</a>' + badge(e.short) + '<span class="tiny faint">' + ago(e.ts) + left(e) + '</span></div>' + orphan +
       '<div class="body">' + bodyHtml(text, key) + '</div>' +
+      (isMine ? '<div class="transfer" id="tx-' + key + '" hidden></div>' : '') +
       (flags.length ? '<div class="tiny warn">Disputed by ' + flags.map(f => esc(nameOf(unhex(f)))).join(', ') + '</div>' : '') +
       '<div class="acts"><a role="button" tabindex="0" data-reply="' + key + '">' + icon('reply','sm') + 'Reply</a><a role="button" tabindex="0" data-flag="' + key + '">' + icon('flag','sm') + (iFlag ? 'Undo dispute' : 'Dispute') + '</a>' +
       (isMine ? '<a role="button" tabindex="0" data-withdraw="' + e.seq + '">' + icon('trash','sm') + 'Withdraw</a>' : '') + '<a role="button" tabindex="0" data-copy="' + key + '">' + icon('link','sm') + 'Link</a></div>' +
@@ -1657,6 +1681,7 @@
       (view.author ? 'No posts from this person' : view.known ? 'No posts from people you know yet' : 'No posts yet') + '</strong>' +
       (view.author ? '' : view.known ? '<div class="small">Posts from people you trust or who have been vouched for will appear here.</div>' :
         '<div class="small"><span class="whenOff">Turn on Undertone to pick up nearby posts, or write the first one now.</span><span class="whenOn">Nearby posts can take a minute or more to arrive. Keep Undertone open while you wait.</span></div>') + '</div>';
+    ROOM.progress?.refresh();
   }
   function renderCompose() {
     const n = enc.encode($('compose').value.trim()).length + (replyTo ? 6 : 0);

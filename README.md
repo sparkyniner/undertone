@@ -17,6 +17,8 @@ Send a text through the air using just a speaker and a microphone. Once the page
 3. On both screens, choose **Messages → Add contact**. Compare the six digits in person. Tap **Yes, same code** on both only if the digits match.
 4. Try switching off networking. Send **Meet at Gate 4** and check the other screen for the message. Send a reply.
 
+The pairing bar shows four steps. The percentage under a message tracks the sound your device is playing. **Sent by sound** means playback finished. **Nearby device confirmed** means one nearby device acknowledged the message. That device may be a relay.
+
 If the microphone prompt doesn’t appear, open the link directly in Safari or Chrome and check the site's microphone permission.
 
 ## Try the relay in the animation
