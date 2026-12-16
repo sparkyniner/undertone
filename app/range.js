@@ -31,6 +31,8 @@
     } else for (let i = 11; i < b.length; i++) b[i] = (i * 151 + n * 31) & 255;
     return b;
   };
+  const validUltrasound = b => b.length >= 13 && b[0] === M0 && (b[1] >= 0x3B && b[1] <= 0x3E) &&
+    Air.crc16(b.subarray(0, -2)) === (b[b.length - 2] << 8 | b[b.length - 1]);
   function parse(b) {
     if (!b || b.length < 11 || b[0] !== M0 || b[1] !== M1) return null;
     const p = { run: b[2] << 8 | b[3], n: b[4] << 8 | b[5], seg: b[6] << 8 | b[7], dm: b[8] << 8 | b[9], period: b[10] / 4, size: b.length };
@@ -129,13 +131,14 @@
     metres(r.dm).padEnd(9) + ' ' + (SPEEDS[r.mode] || r.mode).padEnd(7) + ' ' + (r.band === 'AUD' ? 'audible' : r.band === 'GG' ? 'fixed ' : r.band === 'HIGH' ? 'quiet ' : 'strong') + '  ' + String(r.size).padStart(2) + ' B  ' +
     (r.got + '/' + r.sent).padEnd(7) + ' ' + String(Math.round(100 * r.got / Math.max(1, r.sent))).padStart(3) + '%  ' + (r.snr === null ? '-' : r.snr.toFixed(0) + ' dB') + (rate(r) ? '  ' + rate(r) + ' B/s' : '') + (r.combined ? ' · ' + r.combined + ' by combining' : '') + (r.bad ? '  (' + r.bad + ' heard but unreadable)' : ''))).join('\n');
 
-  const API = { frame, parse, Tracker, SPEEDS, metres, text, rate };
+  const API = { frame, parse, validUltrasound, Tracker, SPEEDS, metres, text, rate };
   root.RangeTest = API;
   if (typeof module !== 'undefined') module.exports = API;
   if (typeof document === 'undefined') return;
 
   // ---------------------------------------------------------------- the page
   const $ = id => document.getElementById(id), modem = new Modem(), KEY = 'rn.range';
+  modem.rangeTest = true;
   let saved = []; try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
   const tr = new Tracker(saved), ref = new Air(48000);
   let sending = false, run = 0, n = 0, seg = 0, part = '', period = 0, lastStart = 0, sentCount = 0, flash = 0, lock = null;
@@ -181,15 +184,37 @@
       (ring ? 'Everyone nearby can hear the ringtone. ' : '') + '100 useful bytes in ' + t.toFixed(2) + ' s of sound. Allow about ' + duration + ' s for 10 signals with pauses. Keep both devices still.' :
       'One signal takes ' + t.toFixed(1) + ' s, so 10 signals take about ' + duration + ' s. ' + (copiesNow() > 1 ? 'Stay still. Each set of ' + copiesNow() + ' copies counts once.' : 'Stay at each distance for at least 10 signals.');
   }
-  async function wake() { try { if (navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } } catch (e) {} }
+  async function wake() {
+    try {
+      if (!modem.started || !navigator.wakeLock || lock) return;
+      const ctx = modem.ctx, next = await navigator.wakeLock.request('screen');
+      if (!modem.started || ctx !== modem.ctx) return await next.release();
+      lock = next;
+      lock.onrelease = () => { if (lock === next) lock = null; };
+    } catch (_) {}
+  }
+
+  let micIssue = '';
+  modem.onError = err => {
+    if (sending) stopSending();
+    tr.pause(Date.now()); save();
+    lock?.release().catch(() => {}); lock = null;
+    document.body.classList.remove('on');
+    $('on').disabled = false; $('on').textContent = 'Turn on';
+    micIssue = Modem.micHelp(err);
+    log(micIssue); render();
+  };
 
   async function start() {
     if (modem.started) return true;
+    micIssue = '';
     $('on').disabled = true; $('on').textContent = 'Starting…';
-    try { await modem.start(); } catch (e) { $('on').disabled = false; $('on').textContent = 'Turn on'; $('state').textContent = 'The microphone is needed: ' + (e && e.message || e); $('state').className = 'warn'; return false; }
+    render();
+    try { await modem.start(); } catch (e) { modem.onError(e); return false; }
     tr.listening(Date.now()); wake();
     $('on').textContent = 'On'; document.body.classList.add('on');
-    log('listening · ' + modem.ctx.sampleRate + ' Hz');
+    log('listening · ' + modem.ctx.sampleRate + ' Hz · decoder: ' + (modem.worker ? 'worker' : 'page thread'));
+    render();
     return true;
   }
 
@@ -241,15 +266,18 @@
   // listener
   let keepAt = 0, keepOff = !!document.documentElement?.hasAttribute?.('data-static');
   if (keepOff) $('keepField').hidden = true;
-  function keep(band, mode, why) {
-    if (keepOff || !band || band === 'AUD' || mode === 'RING' || modeNow() === 'RING' || !$('keep').checked || Date.now() - keepAt < 8000) return;
-    const snap = modem.snapshot(band, 20); if (!snap || snap.length < 6000) return;
-    keepAt = Date.now();
-    fetch('rec?dev=' + dev + '&band=' + band + '&mode=' + mode + '&why=range' + why + '&fs=' + modem.ctx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: snap.buffer })
+  async function keep(band, mode, why) {
+    const ctx = modem.ctx;
+    if (keepOff || !ctx || !band || band === 'AUD' || mode === 'RING' || modeNow() === 'RING' || !$('keep').checked || Date.now() - keepAt < 8000) return;
+    const at = keepAt = Date.now();
+    let snap;
+    try { snap = await modem.snapshot(band, 20); } catch (_) { return; }
+    if (!snap || snap.length < 6000 || at !== keepAt || keepOff || modem.ctx !== ctx ||
+        !modem.started || modeNow() === 'RING' || !$('keep').checked) return;
+    fetch('rec?dev=' + dev + '&band=' + band + '&mode=' + mode + '&why=range' + why + '&fs=' + ctx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: snap.buffer })
       .then(r => { if (!r.ok) keepOff = true; }).catch(() => { keepOff = true; });
   }
-  modem.validateUltrasound = b => b.length >= 13 && b[0] === M0 && (b[1] >= 0x3B && b[1] <= 0x3E) &&
-    Air.crc16(b.subarray(0, -2)) === (b[b.length - 2] << 8 | b[b.length - 1]);
+  modem.validateUltrasound = validUltrasound;
   modem.validateCombined = modem.validateUltrasound;
   modem.onFrame = (bytes, mode, info) => {
     if (ringOnly() && mode !== 'RING') return;
@@ -287,7 +315,10 @@
     for (const id of ['dist', 'minus', 'plus']) $(id).disabled = sending && !!limit;
     $('txnow').hidden = !sending && !(limit && limit === sentCount); $('rx').hidden = sending;
     document.body.classList.toggle('sending', sending);
-    $('state').className = ''; $('state').textContent = !modem.started ? 'Off' : sending ? 'Sending. This device cannot listen while it sends.' : modem.repeat ? 'Receiving copy ' + (modem.repeat.index + 1) + ' of ' + modem.repeat.copies : modem.receiving ? 'A signal is arriving…' : 'Listening';
+    $('state').className = micIssue ? 'warn' : '';
+    const status = micIssue || (!modem.started ? ($('on').disabled ? 'Allow microphone access when prompted.' : 'Off') :
+      sending ? 'Sending. This device cannot listen while it sends.' : modem.repeat ? 'Receiving copy ' + (modem.repeat.index + 1) + ' of ' + modem.repeat.copies : modem.receiving ? 'A signal is arriving…' : 'Listening');
+    if ($('state').textContent !== status) $('state').textContent = status;
     $('pulse').classList.toggle('hit', now - flash < 700);
     if (!sending) {
       $('rate').textContent = '';
@@ -316,7 +347,11 @@
   // Nearby may change this preference in another tab or while this page is cached.
   function syncRingtone() {
     if (ringOnly() && sending && $('speed').value !== 'RING') stopSending();
-    modem.protocol = ringOnly() ? 'RING' : 'AUTO';
+    const protocol = ringOnly() ? 'RING' : 'AUTO';
+    if (protocol !== modem.protocol) {
+      modem.protocol = protocol;
+      if (modem.started) modem._resetInput(true);
+    }
     speedNote(); render();
   }
   window.addEventListener('storage', e => { if (e.key === 'rn.ringtone' || !e.key) syncRingtone(); });

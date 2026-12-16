@@ -513,6 +513,29 @@ class Ringtone {
 }
 
 class Modem {
+  static micHelp(err) {
+    if (globalThis.isSecureContext === false)
+      return 'Open Undertone directly over HTTPS or on localhost to use the microphone.';
+    const allow = 'Allow the microphone for this site in your browser.' +
+      (/Android/i.test(globalThis.navigator?.userAgent || '') ?
+        ' On Android, turn on Microphone access and check Settings → Apps → your browser → Permissions → Microphone.' : '');
+    switch (err?.name) {
+      case 'NotAllowedError':
+      case 'SecurityError':
+        return 'Microphone access blocked. ' + allow + ' If you opened a link inside another app, try your browser directly.';
+      case 'NotFoundError':
+        return 'No microphone found. Connect a microphone or choose an available input, then try again.';
+      case 'NotReadableError':
+        return 'The microphone is unavailable. Close other apps or tabs using it and try again.';
+      case 'TimeoutError':
+        return 'Timed out ' + (err.stage || 'starting audio') + '. ' +
+          (err.stage === 'waiting for microphone access' ? allow + ' ' : '') + 'Keep this tab visible and try again.';
+      case 'AbortError':
+        return 'Audio was interrupted. Keep this tab visible and try again.';
+      default:
+        return 'Audio unavailable. Open this page directly in a current browser and try again.';
+    }
+  }
   static AIR = ['CHIRP9', 'CHIRP8', 'CHIRP7', 'CHIRP6', 'SILENT', 'FAST', 'TURBO', 'W16', 'W32', 'W64', 'C32', 'C64', 'C96', 'S96'];
   static BANDS = { LOW: 17062.5, HIGH: 18937.5, AUD: 4062.5 };
   static LOUD = { LOW: 1, HIGH: 1, AUD: 0.35 };     // the audible band is far louder to people (and carries well): less is plenty
@@ -556,77 +579,258 @@ class Modem {
     }
     return this.airs[band];
   }
-  get ultraBusy() { return !!(this.repeat || this.sync?.busy || this.ultra?.busy); }
-  get receiving() { return this.ultraBusy || Object.values(this.airs).some(a => a.state !== 'idle' || a.cx.busy); }
-  get reading() { return this.ultraBusy || Object.values(this.airs).some(a => a.cx.reading || (a.state === 'rx' && a.len > 0)); }     // a frame is arriving right now
+  get ultraBusy() { return this.remote?.ultraBusy ?? !!(this.repeat || this.sync?.busy || this.ultra?.busy); }
+  get receiving() { if (this.remote) return this.remote.receiving; return this.ultraBusy || Object.values(this.airs).some(a => a.state !== 'idle' || a.cx.busy); }
+  get reading() { if (this.remote) return this.remote.reading; return this.ultraBusy || Object.values(this.airs).some(a => a.cx.reading || (a.state === 'rx' && a.len > 0)); }     // a frame is arriving right now
   // our own echo: for a second after sending, sound in the band is the room ringing, not another phone; frames count as always
   // A jammed band is left out: a jammer that imitates frames must not keep every phone silent.
   get airBusy() { return this.busyIn(this.band); }
   busyIn(band) {
+    const bands = this.remote?.bands || this.airs;
     const ring = performance.now() < (this.ringUntil || 0);
     if (this.protocol === 'RING') {
       // Input gating can set the running noise estimate to zero. Tiny
       // residuals after that must not block discovery indefinitely. Always
       // respect a detected packet even below the idle energy threshold.
-      const a = this.airs.AUD;
+      const a = bands.AUD;
       return !!a && (a.frameBusy || (!ring && a.busy && a.pw > 1e-8));
     }
-    return this.ultraBusy || Object.entries(this.airs).some(([b, a]) => !this.jam[b].jammed && (a.frameBusy || (!ring && b === band && a.busy)));
+    return this.ultraBusy || Object.entries(bands).some(([b, a]) => !this.jam[b].jammed && (a.frameBusy || (!ring && b === band && a.busy)));
   }
   // the last seconds of one band as it arrived, for checking a failed frame (nothing below 15.5 kHz is in it: no voices)
-  snapshot(band, secs) { return this.airs[band] ? this.airs[band].cx.snapshot(secs) : null; }
+  snapshot(band, seconds) {
+    if (!this.worker) return this.airs[band]?.cx.snapshot(seconds) || null;
+    const s = this.session;
+    if (s.snapshot) return null;
+    return new Promise(resolve => {
+      const id = s.snapshotID = (s.snapshotID || 0) + 1;
+      const timer = setTimeout(() => s.snapshot.finish(null), 2000);
+      s.snapshot = { id, finish: samples => { clearTimeout(timer); s.snapshot = null; resolve(samples); } };
+      this.worker.postMessage({ type: 'snapshot', band, seconds, id });
+    });
+  }
 
   // carrier sense. Our own band: energy or a frame in progress. ULTRASOUND shares the audible range: also wait for a loud room.
   busy(rmsThreshold, band = this.band) { return this.busyIn(band) || (this.protocol === 'ULTRASOUND' && this.level > rmsThreshold); }
 
-  async start() {
-    if (this.started) return;
-    try {
-      // Resume directly from the user gesture, before any asynchronous
-      // decoder setup can consume the browser's audio activation window.
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      await this.ctx.resume();
-      this.gg = await ggwave_factory({ print: () => {}, printErr: () => {} });
-      const p = this.gg.getDefaultParameters();
-      // Use UltrasoundRx's windowed-sinc conversion for both decoders.
-      // The WASM resampler can miss low-crest markers on 44.1 kHz inputs.
-      p.sampleRateInp = 48000;
-      p.sampleRateOut = this.ctx.sampleRate;
-      p.soundMarkerThreshold = 4;
-      this.inst = this.gg.init(p);
-      for (const b of Object.keys(Modem.BANDS)) this._air(b);
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false
-      });
-      await this._listen(this.ctx.createMediaStreamSource(this.stream));
+  // Permit a real permission prompt, but never hold Turn on indefinitely.
+  static START_TIMEOUT_MS = 20000;
+
+  start() {
+    if (this.started) return Promise.resolve();
+    if (this.session) return this.session.pending;
+    const s = this.session = { stage: 'starting audio', generation: 0, queued: 0 };
+    const failure = new Promise((_, reject) => { s.reject = reject; });
+    s.fail = err => {
+      if (this.session !== s) return;
+      if (!this.started) return s.reject(err);
+      this.stop();
+      this.onError?.(err);
+    };
+    s.timeout = setTimeout(() => s.fail(new DOMException('Microphone startup timed out.', 'TimeoutError')), Modem.START_TIMEOUT_MS);
+    s.pending = Promise.race([this._open(s), failure]).then(() => {
+      if (this.session !== s) throw new DOMException('Stopped', 'AbortError');
+      clearTimeout(s.timeout);
       this.started = true;
-    } catch (err) {
-      // Denying permission and pressing Try again must not accumulate
-      // live capture streams, Web Audio contexts or decoder instances.
-      this.stream?.getTracks().forEach(track => track.stop());
-      if (this.inst != null && this.inst >= 0) this.gg.free(this.inst);
-      if (this.ctx) await this.ctx.close().catch(() => {});
-      this.ctx = this.stream = this.inst = null;
-      this.airs = {};
-      throw err;
-    }
-  }
-  // connect a source node to the decoders (the microphone; a test may pass any node)
-  async _listen(src) {
-    try {
-      await this.ctx.audioWorklet.addModule('capture.js');
-      const node = new AudioWorkletNode(this.ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 0 });
-      node.port.onmessage = e => this._onAudio(e.data.buf, e.data.start);
-      src.connect(node); this.capture = 'worklet';
-    } catch (_) {
-      this.proc = this.ctx.createScriptProcessor(1024, 1, 1);
-      this.proc.onaudioprocess = e => this._onAudio(e.inputBuffer.getChannelData(0), Math.round(e.playbackTime * this.ctx.sampleRate));
-      const sink = this.ctx.createGain(); sink.gain.value = 0;
-      src.connect(this.proc); this.proc.connect(sink); sink.connect(this.ctx.destination); this.capture = 'script';
-    }
+    }).catch(err => {
+      if (this.session === s) this.stop();
+      // DOMException fields can be read-only. Keep the failing step separate.
+      throw Object.assign(new Error(err.message || 'Audio startup failed.'), { name: err.name, stage: s.stage });
+    });
+    return s.pending;
   }
 
-  _resetInput() {
+  async _open(s) {
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw new DOMException('Open over HTTPS or localhost in a browser with microphone support.', 'SecurityError');
+    const ctx = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    // Both calls must happen inside the tap. A suspended context must not
+    // delay the permission prompt, and permission comes before decoder work.
+    await Promise.all([ctx.resume(), this._requestMic(s)]);
+    if (this.session !== s) return;
+    s.stage = 'preparing the decoder';
+    await this._prepareReceiver(s);
+    if (this.session !== s) return;
+    s.stage = 'waiting for microphone audio';
+    await new Promise(resolve => {
+      s.firstBlock = () => { s.firstBlock = null; resolve(); };
+      this._listen(ctx.createMediaStreamSource(this.stream), s);
+    });
+  }
+
+  async _requestMic(s) {
+    s.stage = 'waiting for microphone access';
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false
+    });
+    // The browser prompt can resolve after a timeout, even during a retry.
+    if (this.session !== s) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    this.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    if (!track || track.readyState === 'ended') throw new DOMException('No live microphone.', 'NotReadableError');
+    track.onended = () => s.fail(new DOMException('Microphone disconnected.', 'NotReadableError'));
+    s.stage = 'starting audio';
+  }
+
+  stop() {
+    const s = this.session;
+    this.session = null;
+    this.started = false;
+    if (s) {
+      clearTimeout(s.timeout);
+      clearTimeout(s.fallback);
+      s.reject(new DOMException('Stopped', 'AbortError'));
+      s.snapshot?.finish(null);
+      this._disconnect(s);
+    }
+    this.cancelSend();
+    // Closing an AudioContext can prevent the scheduled "ended" event.
+    // Settle the sender now so it can release the queue for the next session.
+    this.abortPlayback?.();
+    this.worker?.terminate();
+    this.worker = this.remote = null;
+    this.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    if (this.inst != null && this.inst >= 0) this.gg.free(this.inst);
+    // A hung resume() or close() must not hold the UI hostage.
+    this.ctx?.close().catch(() => {});
+    this.ctx = this.stream = this.inst = this.gg = null;
+    this.repeat = this.ultra = this.sync = this.nativeFrame = this.lastPacket = null;
+    this.airs = {};
+    this.rxClock = this.level = 0;
+    this.nextStart = undefined;
+    this.capture = '';
+  }
+
+  async _initDecoder(s) {
+    const gg = await ggwave_factory({ print: () => {}, printErr: () => {} });
+    if (s && this.session !== s) return;
+    this.gg = gg;
+    const p = gg.getDefaultParameters();
+    // Both decoders use UltrasoundRx's windowed-sinc conversion.
+    p.sampleRateInp = 48000;
+    p.sampleRateOut = this.ctx.sampleRate;
+    p.soundMarkerThreshold = 4;
+    this.inst = gg.init(p);
+    if (this.inst < 0) throw Error('Could not start decoder.');
+    for (const b of Object.keys(Modem.BANDS)) this._air(b);
+  }
+
+  async _prepareReceiver(s) {
+    // Keep the local receiver as a compatibility path when worker scripts
+    // cannot be loaded. Never run two copies against a live audio stream.
+    if (typeof Worker !== 'undefined') {
+      try {
+        const w = this.worker = new Worker('decoder-worker.js');
+        await new Promise((resolve, reject) => {
+          let ready = false;
+          w.onerror = w.onmessageerror = e => {
+            e.preventDefault();
+            const err = Error('The audio decoder stopped. Try again.');
+            if (ready) s.fail(err); else reject(err);
+          };
+          w.onmessage = ({ data }) => {
+            if (this.session !== s || this.worker !== w) return;
+            if (data.type === 'ready') { ready = true; resolve(); }
+            else if (data.type === 'failed') reject(Error(data.message));
+            else if (data.type === 'snapshot') {
+              if (s.snapshot?.id === data.id) s.snapshot.finish(data.samples);
+            } else if (data.type === 'block') this._decoded(s, data);
+          };
+          w.postMessage({ type: 'init', rate: this.ctx.sampleRate, rangeTest: !!this.rangeTest });
+        });
+        return;
+      } catch (_) {
+        if (this.session !== s) return;
+        this.worker?.terminate();
+        this.worker = null;
+      }
+    }
+    await this._initDecoder(s);
+  }
+
+  _decoded(s, data) {
+    s.queued--;
+    if (data.generation !== s.generation) return; // old mode or before local playback
+    s.firstBlock?.();
+    this.remote = data;
+    this.repeat = data.repeat;
+    this.level = data.level;
+    for (const b of Object.keys(data.jam)) Object.assign(this.jam[b], data.jam[b]);
+    this.onLevel(this.level);
+    for (const [name, args] of data.events) this[name](...args);
+  }
+
+  _disconnect(s) {
+    s.source?.disconnect();
+    if (s.node) {
+      if (s.node.port) { s.node.port.onmessage = null; s.node.port.close(); }
+      s.node.onprocessorerror = s.node.onaudioprocess = null;
+      s.node.disconnect();
+      s.node = null;
+    }
+    s.sink?.disconnect();
+  }
+
+  // Some mobile browsers load the worklet but never call process(). Verify
+  // actual blocks (even all-zero ones), then try the legacy input once.
+  _listen(src, s) {
+    const ctx = this.ctx;
+    s.source = src;
+    const accept = (samples, start) => {
+      if (this.session !== s) return;
+      clearTimeout(s.fallback);
+      try {
+        this._onAudio(samples, start);
+        if (!this.worker) s.firstBlock?.();
+      } catch (err) { s.fail(err); }
+    };
+    const legacy = () => {
+      if (this.session !== s || this.capture === 'script') return;
+      clearTimeout(s.fallback);
+      try {
+        this._disconnect(s);
+        const node = s.node = ctx.createScriptProcessor(1024, 1, 1);
+        const sink = s.sink = ctx.createGain();
+        sink.gain.value = 0;
+        let next;
+        node.onaudioprocess = e => {
+          const input = e.inputBuffer.getChannelData(0);
+          // playbackTime can jitter by a render quantum on Chrome. Only
+          // a missing whole callback should cause silence to be inserted.
+          const at = Math.round(e.playbackTime * ctx.sampleRate);
+          const start = next == null ? at : next + Math.max(0, Math.round((at - next) / input.length)) * input.length;
+          next = start + input.length;
+          accept(this.worker ? input.slice() : input, start);
+        };
+        src.connect(node); node.connect(sink); sink.connect(ctx.destination);
+        this.capture = 'script';
+      } catch (err) { s.fail(err); }
+    };
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === 'undefined') return legacy();
+    s.fallback = setTimeout(legacy, 2500);
+    ctx.audioWorklet.addModule('capture.js').then(() => {
+      if (this.session !== s || this.capture === 'script') return;
+      const node = s.node = new AudioWorkletNode(ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 0 });
+      node.port.onmessage = e => accept(e.data.buf, e.data.start);
+      node.onprocessorerror = legacy;
+      src.connect(node);
+      this.capture = 'worklet';
+    }).catch(legacy);
+  }
+
+  _resetInput(bands = false) {
+    if (this.worker) {
+      this.session.generation++;
+      this.remote = null;
+      this.worker.postMessage({ type: 'reset', bands });
+    }
+    if (bands) {
+      this.airs = {};
+      if (this.ctx && !this.worker) for (const b of Object.keys(Modem.BANDS)) this._air(b);
+    }
     this.ultra?.reset(); this.sync?.reset(); this.repeat = this.nativeFrame = this.lastPacket = null;
     this.rxClock = 0;
   }
@@ -708,6 +912,21 @@ class Modem {
   // page, an audio glitch), put silence in their place: the frame being received keeps its timing and loses only
   // the symbols in the gap, which the error correction can replace.
   _onAudio(f32, start) {
+    if (this.worker) {
+      if (this.txBusy || performance.now() < this.muteUntil) return;
+      const s = this.session;
+      // Bound outstanding work on overloaded phones. Frame timestamps let
+      // the receiver detect dropped samples instead of splicing them.
+      if (s.queued >= 48) {
+        if (performance.now() - s.lastDispatch > 4000) s.fail(Error('The audio decoder stopped responding.'));
+        return;
+      }
+      s.queued++;
+      s.lastDispatch = performance.now();
+      this.worker.postMessage({ type: 'block', samples: f32, start, protocol: this.protocol,
+        generation: s.generation }, [f32.buffer]);
+      return;
+    }
     if (start !== undefined) {
       const gap = this.nextStart === undefined ? 0 : start - this.nextStart;
       this.nextStart = start + f32.length;
@@ -826,8 +1045,8 @@ class Modem {
     if (!this.started) throw new Error('modem not started');
     if (this.txBusy) throw new Error('already sending');
     this.txBusy = true;
-    this._resetInput();
     try {
+      this._resetInput();
       if (second && (mode !== 'C64' || band !== 'LOW' || copies !== 1)) throw Error('invalid dual burst');
       const f32 = second ? this._dual(bytes, second) : this._waveform(bytes, mode, band, fast, copies);
       const buf = this.ctx.createBuffer(1, f32.length, this.ctx.sampleRate);
@@ -837,8 +1056,13 @@ class Modem {
       this.playing = node;
       // Use the audio clock so paused playback cannot advance a progress bar.
       this.playback = { context: this.ctx, start: this.ctx.currentTime, duration: buf.duration, cancelled: false };
-      await new Promise(res => { node.onended = res; node.start(); });
+      await new Promise((resolve, reject) => {
+        this.abortPlayback = () => reject(new DOMException('Audio stopped', 'AbortError'));
+        node.onended = resolve;
+        node.start();
+      });
     } finally {
+      this.abortPlayback = null;
       this.playing = this.playback = null;
       this.muteUntil = performance.now() + 250;   // let the room echo die before decoding again
       this.ringUntil = performance.now() + 1200;

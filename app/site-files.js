@@ -6,6 +6,7 @@ const SITE_FILES = [
   'chirp.js',
   'combine.js',
   'core.js',
+  'decoder-worker.js',
   'index.html',
   'jam.js',
   'landscape.js',
@@ -32,5 +33,6 @@ const SITE_FILES = [
   'relay.svg',
   'rs.js',
   'seal.js',
+  'selftest-worker.js',
 ];
 if (typeof module !== 'undefined') module.exports = SITE_FILES;

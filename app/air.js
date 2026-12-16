@@ -294,7 +294,13 @@ class Air {
     this.eRun += p - this.bPw[slot]; this.bPw[slot] = p;
     this.bRe[i] = re; this.bIm[i] = im; this.n = n + 1;
     this.pw += 0.02 * (p - this.pw);
-    if (this.state === 'idle') { this.nf = n < 600 ? Math.max(this.pw, 1e-12) : this.pw < this.nf ? this.pw : this.nf * 1.0003; this._detect(n); }
+    if (this.state === 'idle') {
+      // A gated microphone can return exact zeros. Keep the startup floor
+      // for carrier sense: zero cannot grow by multiplication and would
+      // make even a packet's vanishing power tail block the next reply.
+      this.nf = Math.max(1e-12, n < 600 || this.pw < this.nf ? this.pw : this.nf * 1.0003);
+      this._detect(n);
+    }
     else if (n + 1 >= this.nextEnd) this._symbol();
   }
   _detect(n) {

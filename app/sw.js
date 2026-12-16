@@ -1,7 +1,7 @@
 // Scope the offline cache to this app, even when other projects share the host.
 importScripts('./site-files.js');
 const PREFIX = 'undertone:' + self.registration.scope + ':';
-const CACHE = PREFIX + 'v23.12-progress';
+const CACHE = PREFIX + 'v23.13-microphone';
 const FILES = ['./', ...SITE_FILES];
 
 self.addEventListener('install', event => {

@@ -43,6 +43,19 @@ name and check the updated initials in **Feed**. Verify **How trust works** and 
 Old Objects and Codes bookmarks redirect to **You**. Messages stored by versions before v11 are not read by this
 version (the message format changed so that texts can be withdrawn and can expire); identities are kept.
 
+## v23.13 · Microphone startup and recovery
+
+Run `node tests/test-mic-start.cjs` from `undertone/app` with Chrome and `playwright-core` available. The test uses synthetic audio in a disposable Chrome profile with a Pixel 5 viewport and user agent. It shortens the startup timeout and checks denied or stalled access, late permission grants, a stalled audio context, retries, decoder and capture fallbacks, a checked beacon and interruption during playback.
+
+Run `node tests/test-gated-input.js` to check that a receiver can reply after a microphone supplies exact zeros between packets at 44.1 and 48 kHz.
+
+For a hardware check, open the HTTPS app directly in Chrome on Android.
+
+1. Tap **Turn on** with microphone permission set to **Ask**. Leave the prompt open for over 20 seconds, then dismiss it. The app should let you try again.
+2. Deny access. Check the Android instructions, then allow microphone access in the site and browser settings and retry. The air log should show the input rate, capture path and decoder. A silent room is fine.
+3. Pair with a second device, compare all six digits and exchange a private message in each direction. Check that you can still change tabs while receiving.
+4. After the app has cached, reload offline. Verify that the identity, contact and messages remain and that **Turn on** works again. Clearing site data would delete the stored identity.
+
 ## v23.12 · First text after pairing
 
 Run the same harness from the current app directory on both releases. The example assumes a second trusted checkout in a sibling directory named v23.11.

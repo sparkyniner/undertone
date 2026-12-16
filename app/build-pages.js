@@ -21,7 +21,10 @@ for (const name of [...files, 'site-files.js']) {
   write(name, data);
 }
 write('preview.png', fs.readFileSync(path.join(__dirname, '../docs/preview.png')));
-const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+// Ship the cache list in the versioned worker. An upgrading browser may
+// still have the previous release's site-files.js in its HTTP cache.
+const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8')
+  .replace("importScripts('./site-files.js');", 'const SITE_FILES = ' + JSON.stringify(files) + ';');
 const revision = hash.update(sw).digest('hex').slice(0, 16);
 fs.writeFileSync(path.join(out, 'sw.js'), sw.replace(/const CACHE = PREFIX \+ '[^']+';/, "const CACHE = PREFIX + '" + revision + "';"));
 console.log('Built Undertone for GitHub Pages', revision);

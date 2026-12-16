@@ -1733,7 +1733,7 @@
     $('orb').className = 'orb ' + (st === 'off' ? '' : st);
     const ready = eligible(Date.now()).length;
     $('q').textContent = ready + (ready<txq.length ? ' · '+(txq.length-ready)+' deferred for background sync' : '');
-    $('stats').textContent = 'v23.12 · sent ' + stats.tx + ' · received ' + stats.rx + ' · unreadable ' + stats.bad;
+    $('stats').textContent = 'v23.13 · sent ' + stats.tx + ' · received ' + stats.rx + ' · unreadable ' + stats.bad;
   }
   const nearCount = () => { const now = Date.now(); return [...devices.values()].filter(d => now - d.last < 90000).length; };
   // ---------- checking failed signals ----------
@@ -1744,11 +1744,15 @@
   const bandTag = b => b && b !== 'LOW' ? ' (' + Bands.NAME[b].toLowerCase() + ' band)' : '';
   const staticSite = !!document.documentElement?.hasAttribute?.('data-static');
   let keepAt = 0, keepOff = staticSite;
-  function keep(band, mode, why) {
-    if (keepOff || !band || band === 'AUD' || !$('keep').checked || Date.now() - keepAt < 8000) return;
-    const snap = modem.snapshot(band, 20); if (!snap || snap.length < 6000) return;
-    keepAt = Date.now();
-    fetch('rec?dev=' + hex(me()) + '&band=' + band + '&mode=' + mode + '&why=' + why + '&fs=' + modem.ctx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: snap.buffer })
+  async function keep(band, mode, why) {
+    const ctx = modem.ctx;
+    if (keepOff || !ctx || !band || band === 'AUD' || ringtone() || !$('keep').checked || Date.now() - keepAt < 8000) return;
+    const at = keepAt = Date.now();
+    let snap;
+    try { snap = await modem.snapshot(band, 20); } catch (_) { return; }
+    if (!snap || snap.length < 6000 || at !== keepAt || keepOff || restarting || modem.ctx !== ctx ||
+        !modem.started || ringtone() || !$('keep').checked) return;
+    fetch('rec?dev=' + hex(me()) + '&band=' + band + '&mode=' + mode + '&why=' + why + '&fs=' + ctx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: snap.buffer })
       .then(r => { if (!r.ok) keepOff = true; else log('info', 'kept the failed signal on the computer for checking'); }).catch(() => { keepOff = true; });
   }
   const RATE = { CHIRP9: '1.5', CHIRP8: '2.5', CHIRP7: '4', CHIRP6: '7', SILENT: '7', FAST: '12', TURBO: '24', W16: '40', W32: '70', W64: '105', ULTRASOUND: '12' };
@@ -1757,7 +1761,7 @@
   let finding = false, findMax = -200;
   function renderNearby() {
     const now = Date.now(), near = nearCount();
-    $('activity').textContent = modem.started ? activity : 'Microphone off';
+    $('activity').textContent = modem.started ? activity : $('start').disabled ? 'Starting the microphone…' : 'Microphone off';
     $('nearcount').textContent = !modem.started ? 'Find nearby phones with Undertone open.' : near ? near + ' phone' + (near > 1 ? 's' : '') + ' heard in the last minute and a half' : 'Listening for phones nearby. Move closer for a faster connection.';
     const ps = [...partials.values()], best = ps.sort((a, b) => b.last - a.last)[0];
     $('progbar').style.display = best ? '' : 'none'; if (best) $('progbar').firstChild.style.width = Math.round(100 * Math.min(best.parts.size, best.count) / best.count) + '%';
@@ -1864,40 +1868,51 @@
   function renderAll() { renderStatus(); renderTabs(); if (ROOM.tab === 'feed') renderFeed(); if (ROOM.tab === 'you') renderPeople(); if (ROOM.tab === 'nearby') renderNearby(); }
 
   // ---------- self test (no audio) ----------
-  async function selfTest() {
+  function selfTest() {
+    if (typeof Worker === 'undefined') return;
     try {
-      const gg = await ggwave_factory({ print: () => {}, printErr: () => {} });
-      const m = new Modem(); m.gg = gg;
-      const p = gg.getDefaultParameters(); p.sampleRateInp = 48000; p.sampleRateOut = 48000; p.soundMarkerThreshold = 4;
-      m.inst = gg.init(p);
-      const frame = wire.beacon(myShort, [{ short: myShort, next: 7 }]);
-      const fake = { seq: 0, prev: new Uint8Array(16), ts: 1, type: 0, ttl: 0, body: enc.encode('x'.repeat(60)), sig: new Uint8Array(64) };
-      const frag = wire.frags(myShort, fake)[0];
-      for (const fast of [false, true]) {
-        const checked = wire.checked(frag);
-        const ok = eq(m.loopback(checked, 'ULTRASOUND', 'LOW', fast) || new Uint8Array(), checked);
-        log(ok ? 'ok' : 'err', 'self-test ggwave ' + (fast ? 'fast burst' : 'standard') + (ok ? ' passed' : ' FAILED'));
-      }
-      gg.free(m.inst);
-      const trial = wire.burst(myShort, myShort, 0, 1, wire.frags(myShort, fake).slice(0, 3));
-      for (const mode of ['RING', 'C32', 'C64', 'C96']) {
-        const ok = eq(m.loopback(trial, mode, 'LOW') || new Uint8Array(), trial);
-        log(ok ? 'ok' : 'err', 'self-test ' + mode + (ok ? ' passed' : ' FAILED'));
-      }
-      const short = trial.slice(0,84);
-      const decoded = m.loopback(short,'S96','LOW');
-      const ok = decoded && eq(decoded,short);
-      log(ok ? 'ok' : 'err', 'self-test S96 ' + (ok ? 'passed' : 'FAILED'));
-      for (const proto of ['CHIRP7', 'CHIRP6', 'FAST']) for (const band of Bands.ORDER) {
-        const ok = eq(m.loopback(frame, proto, band) || new Uint8Array(), frame) && eq(m.loopback(frag, proto, band) || new Uint8Array(), frag);
-        log(ok ? 'ok' : 'err', 'self-test ' + proto + ' in the ' + Bands.NAME[band].toLowerCase() + ' band: ' + (ok ? 'passed' : 'FAILED'));
-      }
-    } catch (e) { log('err', 'self-test error: ' + e.message); }
+      const worker = new Worker('selftest-worker.js');
+      worker.onmessage = ({ data }) => log(data.kind, data.msg);
+      worker.onerror = () => log('info', 'Offline self-test unavailable');
+    } catch (_) { log('info', 'Offline self-test unavailable'); }
   }
 
   // ---------- start ----------
-  let wake = null, hiddenNote = '';
-  async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (_) {} }
+  let wake = null, hiddenNote = '', tickTimer, sweepTimer;
+  async function keepAwake() {
+    try {
+      if (!navigator.wakeLock || document.visibilityState !== 'visible' || (wake && !wake.released)) return;
+      const ctx = modem.ctx, lock = await navigator.wakeLock.request('screen');
+      if (modem.started && modem.ctx === ctx) wake = lock;
+      else await lock.release();
+    } catch (_) {}
+  }
+  function stopTimers() {
+    if (tickTimer != null) clearInterval(tickTimer);
+    if (sweepTimer != null) clearInterval(sweepTimer);
+    tickTimer = sweepTimer = null;
+    wake?.release().catch(() => {}); wake = null;
+  }
+  function micError(err, forPair) {
+    if (restarting) return;
+    stopTimers();
+    const message = Modem.micHelp?.(err) || 'Could not start audio. Reload the page and try again.';
+    log('err', (err.stage ? 'could not start · ' + err.stage : 'audio stopped · ' + err.name) + ' · ' + message);
+    document.body.classList.toggle('on', false);
+    $('meter').style.width = '0%';
+    $('state').hidden = false;
+    for (const b of document.querySelectorAll('[data-start],#start')) b.disabled = false;
+    $('start').lastChild.textContent = 'Turn on';
+    if (pair.on) endPair(message);
+    else if (!forPair && $('micProblem')) {
+      $('micProblem').hidden = false;
+      $('micHelp').textContent = message;
+    } else if (!forPair) toast(message);
+    renderAll();
+  }
+  modem.onError = err => micError(err, false);
+  // An open page can still have the previous release's cached HTML.
+  $('micDismiss')?.addEventListener('click', () => { $('micProblem').hidden = true; });
   let starting;
   function start() {
     if (modem.started) return Promise.resolve();
@@ -1906,9 +1921,13 @@
   }
   async function startMic(forPair) {
     try {
+      if ($('micProblem')) $('micProblem').hidden = true;
+      $('state').hidden = true;
       for (const b of document.querySelectorAll('[data-start],#start')) b.disabled = true;
       $('start').lastChild.textContent = 'Starting…';
+      if (ROOM.tab === 'nearby') $('activity').textContent = 'Starting the microphone…';
       await modem.start();
+      if (restarting) return;
       modem.onFrame = onAir;
       modem.onStart = () => { mac.heard(Date.now()); renderStatus(); };
       modem.onLost = (mode, n, band, info) => {
@@ -1927,21 +1946,24 @@
         if (!ringtone() && on && (band !== 'AUD' || settings.aud)) { toast(Bands.NAME[band] + ' band jammed' + (!ultrasound() && settings.band === 'AUTO' ? ': moving to the ' + Bands.NAME[Bands.pick(modem.jam, settings.aud)] + ' band' : '')); try { navigator.vibrate && navigator.vibrate(200); } catch (_) {} }
         renderNearby(); renderStatus();
       };
-      log('ok', 'listening · ' + modem.ctx.sampleRate + ' Hz · capture: ' + (modem.capture === 'worklet' ? 'audio thread' : 'page thread (older browser: blocks can be lost)'));
+      log('ok', 'listening · ' + modem.ctx.sampleRate + ' Hz · capture: ' + (modem.capture === 'worklet' ? 'audio thread' : 'page thread (older browser: blocks can be lost)') +
+        ' · decoder: ' + (modem.worker ? 'worker' : 'page thread'));
+      $('state').hidden = false;
       document.body.classList.add('on');
+      hiddenNote = '';
       say('Listening for other phones.');
+      stopTimers();
       keepAwake();
       startedAt = Date.now(); sendBeacon('startup');
-      setInterval(() => {
+      tickTimer = setInterval(() => {
         if (Date.now() >= nextBeaconAt) sendBeacon('periodic');
         checkPartials(); pairTick(); tryPendingPost(); pump(); renderStatus();
         if (ROOM.tab === 'nearby') renderNearby();
       }, 500);
-      setInterval(() => { if (store.sweep()) log('info', 'removed the text of expired posts'); blobs.prune(); rotateKeys(); renderAll(); }, 30000);
+      sweepTimer = setInterval(() => { if (store.sweep()) log('info', 'removed the text of expired posts'); blobs.prune(); rotateKeys(); renderAll(); }, 30000);
     } catch (e) {
-      log('err', 'could not start: ' + e.message);
-      for (const b of document.querySelectorAll('[data-start],#start')) b.disabled = false; $('start').lastChild.textContent = 'Turn on';
-      say('Could not use the microphone: ' + e.message); if (!forPair && !pair.on) alert('Undertone needs the microphone to hear other phones.\n\n' + e.message);
+      if (modem.started) modem.stop?.();
+      return micError(e, forPair);
     }
     renderAll();
   }
@@ -2032,11 +2054,9 @@
     pair.recent = null; pair.noticeAt = 0;
     $('ringtone').checked = on;
     modem.protocol = on ? 'RING' : $('protocol').value || 'AUTO';
-    modem._resetInput();
     // The previous detector can be midway through a preamble. Discard its
     // state before leaving that band idle for the duration of this mode.
-    modem.airs = {};
-    if (modem.started) for (const b of Object.keys(Modem.BANDS)) modem._air(b);
+    modem._resetInput(true);
     conversation = waitingWrite = null; mac.resetDensity(); reach.reset(); link.reset(); burstStatus = '';
     clearUntil = fastUntil = goodUntil = checkedUntil = backoffUntil = 0;
     peerGear = {g:-1, at:0}; peerBand = {b:null, at:0};
@@ -2077,11 +2097,9 @@
   function stopForReset() {
     if (restarting) return;
     restarting = true;
-    modem.started = false;
+    stopTimers();
     modem.onFrame = () => {};
-    modem.cancelSend();
-    modem.stream?.getTracks().forEach(track => track.stop());
-    modem.ctx?.close?.().catch(() => {});
+    modem.stop?.();
     if (pair.on) endPair();
     if (waitingParcel) waitingParcel.resolve(false);
     conversation = waitingParcel = null;
@@ -2175,6 +2193,6 @@
   store.sweep();
   if (priv.ready) { rotateKeys(); scanBlobs(); }
   renderCompose(); go(location.hash.slice(1) || 'feed');
-  log('info', 'Undertone v23.12 · identity ' + myHex + ' · ' + store.frontier().length + ' chains stored · ' + blobs.size + ' sealed messages carried');
+  log('info', 'Undertone v23.13 · identity ' + myHex + ' · ' + store.frontier().length + ' chains stored · ' + blobs.size + ' sealed messages carried');
   selfTest();
 })();
