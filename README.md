@@ -1,3 +1,5 @@
+Made by **Sairaj Balaji** · [LinkedIn ↗](https://www.linkedin.com/in/sairaj-balaji-7295b2246/)
+
 [![Can you send a text with just sound? Undertone sends “Meet at Gate 4” as encrypted sound. A nearby phone relays it without reading it. Mira’s phone opens the message.](docs/undertone.gif)](https://sparkyniner.github.io/undertone/)
 
 # Undertone
