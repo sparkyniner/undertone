@@ -49,4 +49,8 @@ Your browser stores your identity, contacts and message history. Clearing site d
 
 ## For developers
 
-The [app](app/) includes the modem, browser interface and [test suites](app/tests/). The [testing guide](docs/TESTING.md) covers local setup, device trials and simulations. See [third-party notices](docs/THIRD_PARTY.md) for bundled libraries.
+The [app](app/) includes the modem, browser interface and [test suites](app/tests/). The [testing guide](docs/TESTING.md) covers local setup, device trials and simulations.
+
+## License
+
+Undertone’s original code is available under the [MIT License](LICENSE). Bundled libraries retain their own licenses, listed in the [third-party notices](docs/THIRD_PARTY.md).

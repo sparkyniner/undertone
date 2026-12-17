@@ -21,6 +21,8 @@ for (const name of [...files, 'site-files.js']) {
   write(name, data);
 }
 write('preview.png', fs.readFileSync(path.join(__dirname, '../docs/preview.png')));
+write('LICENSE.txt', fs.readFileSync(path.join(__dirname, '../LICENSE')));
+write('THIRD_PARTY.txt', fs.readFileSync(path.join(__dirname, '../docs/THIRD_PARTY.md')));
 // Ship the cache list in the versioned worker. An upgrading browser may
 // still have the previous release's site-files.js in its HTTP cache.
 const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8')
