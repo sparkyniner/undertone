@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="author" content="Sairaj Balaji">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
@@ -11,10 +12,12 @@
 <title>Undertone · Offline messaging through sound</title>
 <meta name="description" content="Send encrypted texts between nearby phones and laptops using sound. No app install or Bluetooth needed.">
 <meta property="og:title" content="Undertone · Offline messaging through sound">
-<meta property="og:description" content="Open this page on two devices and send a text through the air using just the speakers and microphones.">
+<meta property="og:description" content="Send encrypted messages by sound with just a speaker and a microphone. Built by Sairaj Balaji.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://sparkyniner.github.io/undertone/preview.png">
-<meta property="og:image:alt" content="Can you send a text with just sound? Two nearby phones exchanging a message.">
+<meta property="og:image" content="https://sparkyniner.github.io/undertone/preview.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Undertone by Sairaj Balaji. Two phones exchange a text using sound without internet or Bluetooth.">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   :root {
@@ -489,6 +492,7 @@
     *,*::before,*::after { animation:none !important; scroll-behavior:auto !important; transition:none !important }
   }
 </style>
+<link rel="stylesheet" href="creator.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -552,7 +556,13 @@
 
 <header>
   <div class="mast">
-    <a class="brand" href="#feed" aria-label="Undertone feed"><img src="relay-wordmark.svg" width="820" height="146" alt="Undertone"></a>
+    <div class="creator">
+      <a class="brand" href="#feed" aria-label="Undertone feed"><img src="relay-wordmark.svg" width="820" height="146" alt="Undertone"></a>
+      <a class="byline" href="https://www.linkedin.com/in/sairaj-balaji-7295b2246/" target="_blank" rel="author noopener noreferrer" aria-label="Built by Sairaj Balaji · LinkedIn (opens in a new tab)">
+        <span>Built by <strong>Sairaj Balaji</strong></span>
+        <span class="linkedin" aria-hidden="true"><b>in</b><span>LinkedIn</span></span>
+      </a>
+    </div>
     <nav aria-label="Main"><div class="in">
   <a tabindex="0" role="button" data-tab="feed" class="on"><svg class="i"><use href="#i-feed"/></svg>Feed<span id="unread" class="dot" style="display:none"></span></a>
   <a tabindex="0" role="button" data-tab="messages"><svg class="i"><use href="#i-msg"/></svg>Messages<span id="punread" class="dot v" style="display:none"></span></a>
@@ -761,6 +771,10 @@
       </details>
     </section>
   </div>
+  <footer class="creator-footer">
+    <span>Built by <strong>Sairaj Balaji</strong></span>
+    <a class="linkedin" href="https://www.linkedin.com/in/sairaj-balaji-7295b2246/" target="_blank" rel="author noopener noreferrer" aria-label="Sairaj Balaji on LinkedIn (opens in a new tab)"><b aria-hidden="true">in</b>LinkedIn <span aria-hidden="true">↗</span></a>
+  </footer>
 </main>
 
 

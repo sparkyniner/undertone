@@ -12,7 +12,7 @@ const files = new Set(require('../site-files.js'));
 const server = http.createServer((req, res) => {
   const file = new URL(req.url, 'http://127.0.0.1').pathname.slice(1) || 'index.html';
   if (!files.has(file)) { res.writeHead(404); res.end(); return; }
-  const types = {'.js':'application/javascript', '.html':'text/html', '.json':'application/json'};
+  const types = {'.css':'text/css', '.js':'application/javascript', '.html':'text/html', '.json':'application/json'};
   res.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream');
   res.end(fs.readFileSync(path.join(root, file)));
 });

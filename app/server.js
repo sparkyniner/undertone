@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), http = require('http'), https = require('https'), os = require('os');
 const root = __dirname;
 const PORT = +process.argv[2] || 8080, TLS_PORT = +process.argv[3] || 8443;   // node server.js [http port] [https port]
-const types = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.md': 'text/plain',
+const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.md': 'text/plain',
   '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 // A page may hand over a signal it could not read (the modem's band only, see app.js): kept in recordings/ for checking.

@@ -6,6 +6,7 @@ const SITE_FILES = [
   'chirp.js',
   'combine.js',
   'core.js',
+  'creator.css',
   'decoder-worker.js',
   'index.html',
   'jam.js',
